@@ -2,6 +2,8 @@
 
 This guide describes the maintained ATC interface. Older worker snapshots can differ. Support for a feature and authorization to use it are separate. Do not include instance credentials or private addresses.
 
+Copy one command block at a time. Run worker commands on the worker host as the account that owns its systemd unit; run coordinator commands on the coordinator host. Commands assume the default `atc` instance unless noted. Dashboard and MCP actions do not have a general-purpose terminal equivalent; use the named interface for those steps.
+
 ## Start here: what ATC does
 
 ### Before you start
@@ -29,6 +31,8 @@ If a tab or tool is absent, check the installed version and your grant rather th
 
 Sign in as owner on your ATC dashboard. Know the exact app, device or connection you intend to approve.
 
+**Where to do this:** use the dashboard or an authorized MCP client as described below. Do not try to replace role checks or approvals with terminal commands.
+
 ### Steps
 
 1. The owner manages devices, profile versions, coordinator grants, approvals and final verification. Pair in Devices, edit and activate in Profiles, answer in Questions or Blockers, and review results in Tasks. A device, profile or coordinator role does not grant unlimited authority.
@@ -48,6 +52,8 @@ If the identity, callback or scope differs, decline and look up its correct conf
 ### Before you start
 
 Connect to the intended ATC server using your own grant. Have the task ID or search by its title.
+
+**Where to do this:** use the dashboard or an authorized MCP client as described below. Do not try to replace role checks or approvals with terminal commands.
 
 ### Steps
 
@@ -69,6 +75,8 @@ If another worker is active, the owner has not approved the next step, or your g
 
 Use the MCP bridge for your assigned run on the paired device. Check the authorized workspace and exact tests.
 
+**Where to do this:** use the dashboard or an authorized MCP client as described below. Do not try to replace role checks or approvals with terminal commands.
+
 ### Steps
 
 1. Check your assigned task, device, profile, exact scope and tests. Keep changes isolated, do not overwrite other work, and report meaningful progress rather than repeated activity.
@@ -88,6 +96,8 @@ If the bridge cannot accept a report, do not claim success. Preserve evidence lo
 ### Before you start
 
 Use the dashboard or an authorized write coordinator on your instance. Check existing tasks and active work first.
+
+**Where to do this:** use the dashboard or an authorized MCP client as described below. Do not try to replace role checks or approvals with terminal commands.
 
 ### Steps
 
@@ -111,15 +121,75 @@ Use a normal user account on your Linux coordinator host or paired worker. Get t
 
 ### Steps
 
-1. Choose your role first. The coordinator is the ATC server and dashboard; a worker is a paired machine that runs a supported harness. You do not need a second coordinator to add a worker.
-2. Clone an authorized full ATC repository or unpack a verified release. Set ATC_REPOSITORY to the repository URL from your administrator, run git clone "$ATC_REPOSITORY" atc and cd atc. Pick the reviewed stable version for your role from Releases, not an unreviewed branch. If no tagged release covers your role, stop or ask your administrator for the approved source checkout. The public repository is not a verified coordinator install release yet.
-3. On a Linux coordinator host, install rootless Podman and use a normal user account. Run ./scripts/setup.sh and choose containers for the server or both if the same machine should also run jobs. Choose the stable HTTPS origin before enrolling the owner if other machines will connect. Complete setup and backup your authenticator separately.
-4. On a worker-only Linux machine, use the reviewed worker checkout, install the documented prerequisites and your intended harness CLI, then run ./scripts/setup.sh device. In the owner dashboard use Devices → Pair device, enter the coordinator URL and pairing code on the worker, and approve the matching device in ATC. Keep setup codes out of chat.
-5. On Devices, verify the worker is online and compatible. Activate only the profile you intend, then verify Latest profile applied. Pairing alone does not start a job.
+1. Choose the coordinator to host ATC or a worker to connect to an existing coordinator. The public checkout below contains the worker, not the coordinator. Use a trusted complete checkout for the server.
+2. Check Git and user services on either Linux host. Check Go and the intended harness on a worker, or rootless Podman on a server. Run only the check for your intended harness.
 
 ```sh
-./scripts/setup.sh
+command -v git
+systemctl --user show-environment >/dev/null
 ```
+
+```sh
+go version
+```
+
+For a Codex worker:
+
+```sh
+command -v codex
+```
+
+For a Claude Code worker:
+
+```sh
+command -v claude
+```
+
+```sh
+podman info --format '{{.Host.Security.Rootless}}'  # coordinator only; expect true
+```
+
+3. **Worker only:** clone the public checkout. If you already have a checkout, open a terminal there instead. This is source setup, not a stable binary release. Before building, check out the exact reviewed commit your administrator provides.
+
+```sh
+git clone https://github.com/tusx/agent-task-coordinator.git
+cd agent-task-coordinator
+git log -1 --format='%h %s'
+```
+
+```sh
+printf 'Reviewed commit or tag: '
+IFS= read -r atc_ref
+test -n "$atc_ref" && git switch --detach -- "$atc_ref"
+```
+
+4. Open **Devices → Pair device** in the owner's dashboard. Copy the coordinator URL and use the one-time pairing code in the installer prompt, not on the command line or in chat. From the reviewed worker checkout run:
+
+```sh
+./scripts/setup.sh device
+systemctl --user is-active atc-device.service
+```
+
+5. **Coordinator only:** clone the complete repository approved by your administrator. Check out the reviewed commit or release as in step 3. Confirm the checkout contains `coordinator/` before installing; choose `both` only if you want a worker installed here too. Configure the intended HTTPS origin before enrolling the owner if other machines will connect.
+
+```sh
+printf 'Trusted full ATC repository URL: '
+IFS= read -r atc_repo
+test -n "$atc_repo" && git clone -- "$atc_repo" atc && cd atc
+```
+
+```sh
+test -d coordinator && ./scripts/setup.sh containers
+systemctl --user is-active atc-coordinator.service
+```
+
+If the server is installed but owner setup was deferred, resume from its checkout in a local terminal:
+
+```sh
+./scripts/finish-setup.sh
+```
+
+6. In **Devices**, confirm the worker is online, then activate only the intended profile. Pairing alone does not start work.
 
 ### Check it worked
 
@@ -144,8 +214,36 @@ Use the owner account and the existing checkout on the machine whose software yo
 5. To reload a profile without a software update, use Devices to see what the device confirmed and which profile is waiting. Use Profiles → Approve idle reload for an eligible version. For Manual activation required, use the Profile activation and reload topic and the confirmed device terminal command.
 6. Settings can check for releases when a repository is configured. It is not a combined browser installer. A future updater would show the exact profile or installed component, current and target versions, whether a reload or restart is required, and require approval before applying only that selection. No automatic software upgrade is enabled by the profile reload setting.
 
+**Check the existing checkout first** (read-only; use the directory you originally cloned):
+
 ```sh
 git status --short
+git log -1 --format='%h %s'
+cat VERSION
+git tag --points-at HEAD
+```
+
+**Worker software only** (idle worker, reviewed release, and clean checkout):
+
+```sh
+./scripts/update.sh device
+```
+
+**Coordinator software only** (complete checkout, verified backup and no active or queued work):
+
+```sh
+./scripts/update.sh containers
+```
+
+If the updater says it changed the checkout and asks you to rerun, read the notes before repeating the same command. If no stable compatible release is available, stop. Status checks, run on the matching machine:
+
+```sh
+systemctl --user is-active atc-device.service
+"$HOME/.local/bin/atc-device" version
+```
+```sh
+systemctl --user is-active atc-coordinator.service
+curl -fsS "http://127.0.0.1:$(cat "$HOME/.config/atc/port")/health"
 ```
 
 ### Check it worked
@@ -169,13 +267,27 @@ On your ATC dashboard identify the exact device and profile. For manual activati
 3. Assisted first installation only: open Devices and select Approve Codex profile or Approve Claude profile if the online device offers that button. Complete the owner confirmation, then follow the device’s activation prompt. Existing profile reloads do not use this button.
 4. Waiting for profile approval: open Profiles, choose Approve idle reload on that pending version if shown, and complete the confirmation. For future model-only edits you can check Reload these model settings once this device is idle while saving.
 5. Pending profile reload: wait for the device to be connected and idle. Refresh Devices to check progress. Do not restart a running worker just to clear that label.
-6. Manual activation required: wait for active work to stop. On the paired device as the worker user, run atc-device fetch (or ~/.local/bin/atc-device fetch). Check the name and version, choose y for that profile and n for any other. An already activated profile normally needs no new code. Return to Devices and wait for Latest profile applied.
+6. Manual activation required: wait for active work to stop. On the paired device as the worker user, run the worker command below. Check the name and version, choose y for that profile and n for any other. An already activated profile normally needs no new code. Return to Devices and wait for Latest profile applied.
 7. Waiting for device confirmation: keep the worker online. If the versions still differ, check that the activation was performed under the worker’s account on the right device. Do not re-pair or reset credentials to work around a pending profile.
 8. If the dashboard returns to sign-in, use a fresh code there. Reading the Wiki never needs an extra code, and codes should never go into chat or task notes.
 9. A loaded profile shows what the worker is configured to request, not proof that the provider used a particular model or tier.
 
+**On the paired worker, as its normal service user**, paste this to fetch or apply the approved profile. It works even if the binary is not on your PATH:
+
 ```sh
-atc-device fetch
+"$HOME/.local/bin/atc-device" fetch
+```
+
+If the installation uses a custom instance name, check the existing service first; use the executable and instance from that installation rather than the default above.
+
+```sh
+systemctl --user list-unit-files 'atc*-device.service' --no-legend
+```
+
+A profile fetch normally does **not** require restarting the worker. Only if the procedure for your installation explicitly calls for a worker restart, confirm that the worker is idle and restart only its user unit, not the computer:
+```sh
+systemctl --user restart atc-device.service
+systemctl --user is-active atc-device.service
 ```
 
 ### Check it worked
@@ -191,6 +303,8 @@ If still pending, check the terminal account, profile version and online device 
 ### Before you start
 
 Open Blockers or Questions on your instance, or use the authorized coordinator read tools. Identify the exact task and pending decision.
+
+**Where to do this:** use the dashboard or an authorized MCP client as described below. Do not try to replace role checks or approvals with terminal commands.
 
 ### Steps
 
@@ -211,6 +325,8 @@ If the question changed or the run is no longer compatible, re-read the record. 
 ### Before you start
 
 Open the applicable device and profile in ATC. Check supported options and your edit grant before making changes.
+
+**Where to do this:** use the dashboard or an authorized MCP client as described below. Do not try to replace role checks or approvals with terminal commands.
 
 ### Steps
 
@@ -239,6 +355,16 @@ Locate the paired worker host and the owner’s Devices view. Have the intended 
 2. In Devices, check online status and the confirmed profile version; in Profiles, check available model IDs and speeds. If a profile is not loaded, resolve activation first. If model or tier evidence is missing, do not assume it was applied.
 3. A run is bounded by device capacity, profile and task options, sandbox and network access, and approvals. A request does not grant secrets, wider files, a different model or another device. If an option is unsupported in the harness, stop or obtain an approved alternative.
 
+**Worker-side checks** (read-only; use the account that owns the default worker service):
+
+```sh
+systemctl --user show atc-device.service -p LoadState -p ActiveState -p Result -p FragmentPath
+"$HOME/.local/bin/atc-device" version
+journalctl --user -u atc-device.service -n 30 --no-pager
+```
+
+Read the logs locally. Never share credentials, pairing codes, or private task data from logs.
+
 ### Check it worked
 
 The device is online, compatible and confirms the expected profile; current run counts remain within assigned limits.
@@ -252,6 +378,8 @@ Resolve offline connectivity, pending activation or a missing harness before ret
 ### Before you start
 
 Use your own authorized coordinator grant and inspect its live tools list before applying reference instructions.
+
+**Where to do this:** use the dashboard or an authorized MCP client as described below. Do not try to replace role checks or approvals with terminal commands.
 
 ### Steps
 
@@ -272,6 +400,8 @@ If a tool is unavailable or authorization is refused, check role and scope; do n
 
 Use the worker bridge attached to your assigned run, not a coordinator account or unrelated terminal.
 
+**Where to do this:** use the dashboard or an authorized MCP client as described below. Do not try to replace role checks or approvals with terminal commands.
+
 ### Steps
 
 1. Workers use a run-scoped bridge to report, ask, and hand back results. It cannot change owner settings, approve work, assign other workers, or view unrelated private tasks.
@@ -290,6 +420,7 @@ If the bridge is unavailable, preserve scope and notify the coordinator. Do not 
 ### Before you start
 
 Open the completed task on the intended ATC instance and collect the worker’s result and agreed acceptance tests.
+**Where to do this:** use the dashboard or an authorized MCP client as described below. Do not try to replace role checks or approvals with terminal commands.
 
 ### Steps
 
