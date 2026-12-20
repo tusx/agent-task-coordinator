@@ -18,8 +18,8 @@ unit=$HOME/.config/systemd/user/atc-device.service
 clean=(env -i HOME="$HOME" USER="$(id -un)" PATH="$PATH" TERM="${TERM:-dumb}"
        XDG_RUNTIME_DIR="/run/user/$EUID" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
        GIT_TERMINAL_PROMPT=0 GOENV=off GOTOOLCHAIN=local)
-commit=c23e576a047a21b115e1d9c5761d41b162fed12d
-tree=b66cee0cd2765e90f0998a69316a5f5982516f85
+commit=5376b04ac18426cf1471f3f07cb5d2ec1adaed8f
+tree=7926d62e2b6940cd9f5b6a966535bd7946cbb35a
 bin=$HOME/.local/bin/atc-device
 conf=$HOME/.config/atc
 data=$HOME/.local/share/atc-device
@@ -46,11 +46,13 @@ verified_source() {
        $(source_git rev-parse HEAD^{tree}) == "$tree" ]] || return 1
     source_git diff-index --cached --quiet HEAD -- || return 1
     entries=$(find "$dest" -mindepth 1 -path "$dest/.git" -prune -o -printf x) || return 1
-    # 25 pinned files and the two source directories.
-    [[ ${#entries} == 27 ]] && directory "$dest/scripts" && directory "$dest/device" || return 1
-    listing=$(source_git ls-tree -r HEAD) || return 1
+    # Verify every tracked file and directory, including the coordinator tree.
+    listing=$(source_git ls-tree -rt HEAD) || return 1
+    [[ ${#entries} == "$(printf '%s\n' "$listing" | wc -l)" ]] || return 1
     while read -r mode kind id file; do
         path=$dest/$file
+        if [[ $kind == tree ]]; then directory "$path" || return 1; continue; fi
+        [[ $kind == blob ]] || return 1
         regular "$path" || return 1
         [[ ( $mode == 100755 && -x $path ) || ( $mode == 100644 && ! -x $path ) ]] || return 1
         [[ $(source_git hash-object --no-filters -- "$path") == "$id" ]] || return 1
