@@ -21,8 +21,8 @@ fi
 if [[ $remote =~ ^(https://github.com/|git@github.com:)([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)$ ]];then repo=${BASH_REMATCH[2]%.git};fi
 function component(){
  part=${1:-}
- if [[ -z $part ]];then read -rp 'Choose containers, device, or both > ' part;fi
- case "$part" in containers|device|both) ;; *) echo 'Choose containers, device or both.' >&2;exit 2;;esac
+ if [[ -z $part ]];then read -rp 'Main ATC Setup (main), Device Setup (device), or both > ' part;fi
+ case "$part" in main) part=containers ;; containers|device|both) ;; *) echo 'Choose main, device or both.' >&2;exit 2;;esac
 }
 function ready(){
  for i in {1..45};do
@@ -49,7 +49,7 @@ function owned(){
 function add_container(){
  podman create --name "$pod-api" --pod "$pod" --label "$label" --user "$(id -u):$(id -g)" \
  --read-only --tmpfs /tmp:rw,nodev,nosuid,noexec,size=32m,mode=1777 --cap-drop=all --security-opt no-new-privileges \
- -v "$name-data:/data:U" -v "$backup_mount" --env "ATC_RELEASE_REPO=$repo" "$image"
+ -v "$HOME/.local/share/$name-tools/run:/run/atc-tools:ro" -v "$name-data:/data:U" -v "$backup_mount" --env "ATC_RELEASE_REPO=$repo" "$image"
 }
 function container_service(){
  cat > "$units/$pod.service" <<EOF

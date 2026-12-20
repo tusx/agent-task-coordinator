@@ -144,7 +144,7 @@ func options(p Profile, q launch, path string) []string {
 			if p.Adapter == "claude" {
 				c := Map{"mcpServers": Map{"atc": Map{"command": exe, "args": []string{"bridge", path}}}}
 				result = append(result, "--mcp-config", string(encode(c)), "--allowedTools")
-				for _, tool := range []string{"ask_questions", "request_decision", "report_progress", "report_file", "report_finding", "report_complete", "report_failure"} {
+				for _, tool := range []string{"read_atc_guide", "get_task_brief", "list_tool_options", "request_tool", "ask_questions", "request_decision", "report_progress", "report_file", "report_finding", "report_complete", "report_failure"} {
 					result = append(result, "mcp__atc__"+tool)
 				}
 			} else if p.Adapter == "codex" {
@@ -250,7 +250,7 @@ func startWorker(m Message, ready chan struct{}) {
 		}
 		launchArgs = append(extra, launchArgs...)
 	}
-	cmd := exec.Command(p.Executable, launchArgs...)
+	cmd := exec.Command(executableFor(p.Executable), launchArgs...)
 	cmd.Dir = fmt.Sprintf("/proc/self/fd/%d", dir.Fd())
 
 	cmd.Env = []string{"ATC_INTERRUPT=" + p.Interrupt, "TERM=xterm-256color"}
@@ -293,7 +293,7 @@ func startWorker(m Message, ready chan struct{}) {
 	log, _ := os.OpenFile(filepath.Join(base, m.Run+".log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
 	var session, model, final string
 	session = q.Resume
-	limit, failed, nativeApprovalBlocked := false, false, false
+	limit, failed, nativeApprovalBlocked, unavailableOption := false, false, false, false
 	scan := bufio.NewScanner(term)
 	scan.Buffer(nil, 4000000)
 	for scan.Scan() {
@@ -334,9 +334,18 @@ func startWorker(m Message, ready chan struct{}) {
 		}
 		if event.Type == "error" || event.Type == "turn.failed" {
 			failed = true
+			if p.Adapter != "custom" && (q.Model != "" || q.Options != nil) && optionUnavailable(raw) {
+				unavailableOption = true
+			}
 		}
 		if p.Adapter == "custom" {
-			final = raw
+			if _, fixed := wapArgs[p.Executable]; fixed && !p.Bridge {
+				if len(final) < 40000 {
+					final += raw + "\n"
+				}
+			} else {
+				final = raw
+			}
 		}
 		if (event.Type == "error" || event.Type == "turn.failed" || event.Type == "") &&
 			p.Adapter != "custom" && blockedNativeApproval(raw) {
@@ -378,23 +387,29 @@ func startWorker(m Message, ready chan struct{}) {
 	jobsMu.Unlock()
 	terminal, pending := br.finish()
 	code := cmd.ProcessState.ExitCode()
+	var effort, tier string
 	if p.Adapter == "codex" && session != "" {
-		model = codexModel(session)
+		var observed string
+		observed, effort, tier = codexTelemetry(session)
+		if observed != "" {
+			model = observed
+		}
 	}
 	if len(final) > 40000 {
 		final = final[:40000]
 	}
 	summary := Map{"terminal_snapshot": term.snapshot(), "code": code, "session_id": session, "model": model, "usage_limit": limit && (!q.Ignore || failed || code != 0)}
+	summary["reasoning_effort"], summary["service_tier"] = effort, tier
 	if stopped {
 		summary["reason"] = "interrupted"
 	} else if summary["usage_limit"] == true {
 		summary["reason"] = "usage limit"
 	} else if nativeApprovalBlocked && (failed || code != 0 || terminal == "report_failure" || terminal == "") {
 		summary["reason"] = nativeApprovalLimitation
-	} else if q.Model != "" && model == "" && code == 0 && !failed && p.Adapter != "custom" {
-		summary["reason"] = "CLI did not report the model used; requested model could not be verified"
 	} else if q.Model != "" && model != "" && q.Model != model {
 		summary["reason"] = "provider used a different model from the exact model requested"
+	} else if unavailableOption && (failed || code != 0) {
+		summary["reason"] = "unsupported required worker setting"
 	} else if failed || code != 0 {
 		summary["reason"] = "worker failed"
 		if q.Options != nil && p.Adapter == "codex" && q.Options.Approval != "never" {
@@ -403,6 +418,7 @@ func startWorker(m Message, ready chan struct{}) {
 	} else if terminal == "question_batch" && session != "" {
 		pending["session_id"] = session
 		pending["model"] = model
+		pending["reasoning_effort"], pending["service_tier"] = effort, tier
 		send("question_batch", m, pending)
 		send("run_parked", m, summary)
 		return
@@ -418,10 +434,10 @@ func startWorker(m Message, ready chan struct{}) {
 	send("run_exited", m, summary)
 }
 
-func codexModel(session string) string {
-	// Read only the model field of the launched session, never other session content.
+func codexTelemetry(session string) (model, effort, tier string) {
+	// Read only configuration telemetry of the launched session, never other session content.
 	if !validSession.MatchString(session) {
-		return ""
+		return
 	}
 	dir := os.Getenv("CODEX_HOME")
 	if dir == "" {
@@ -429,26 +445,29 @@ func codexModel(session string) string {
 	}
 	paths, _ := filepath.Glob(filepath.Join(dir, "sessions/*/*/*/*-"+session+".jsonl"))
 	if len(paths) != 1 {
-		return ""
+		return
 	}
 	f, e := os.Open(paths[0])
 	if e != nil {
-		return ""
+		return
 	}
 	defer f.Close()
 	sc := bufio.NewScanner(f)
 	sc.Buffer(nil, 4000000)
-	var model string
+
 	for sc.Scan() {
 		var e struct {
 			Type    string
-			Payload struct{ Model string }
+			Payload struct {
+				Model, Effort string
+				Tier          string `json:"service_tier"`
+			}
 		}
 		if json.Unmarshal(sc.Bytes(), &e) == nil && e.Type == "turn_context" {
-			model = e.Payload.Model
+			model, effort, tier = e.Payload.Model, e.Payload.Effort, e.Payload.Tier
 		}
 	}
-	return model
+	return
 }
 func trim() {
 	files, _ := filepath.Glob(filepath.Join(base, "run_*.log"))

@@ -1,0 +1,4 @@
+FROM docker.io/library/python:3.13-slim
+RUN python -m pip install --no-cache-dir --only-binary=:all: pykeepass==4.2.0
+COPY --chmod=0444 service.py /opt/atc-vault.py
+ENTRYPOINT ["python","-IB","/opt/atc-vault.py"]

@@ -57,3 +57,18 @@ func TestCodexCLIStructuredFlags(t *testing.T) {
 		t.Fatal("unsupported explicit network elevation")
 	}
 }
+
+func TestCodexProfileSpeed(t *testing.T) {
+	p := Profile{Adapter: "codex", Executable: "codex"}
+	for _, tier := range []string{"fast", "standard", "invalid"} {
+		opts := &harnessOptions{Permission: "read_only", Approval: "never", Search: "disabled", Tier: tier}
+		args, err := workerOptionFlags(p, launch{Options: opts})
+		if tier == "invalid" {
+			if err == nil {
+				t.Fatal("accepted invalid tier")
+			}
+		} else if err != nil || !contains(args, "service_tier=\""+tier+"\"") {
+			t.Fatalf("%v %v", args, err)
+		}
+	}
+}

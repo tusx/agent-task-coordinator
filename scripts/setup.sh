@@ -24,6 +24,7 @@ if [[ $part != device ]];then
  backup_mount=$ATC_BACKUP_DIR:/backups
  elif [[ -f $conf/backup ]];then backup_mount=$(cat "$conf/backup");fi
  build_image
+ "$root/scripts/setup-tools.sh"
  for v in "$name-data" "$name-backups";do
  if podman volume exists "$v";then
  [[ $(podman volume inspect --format '{{index .Labels "io.atc.instance"}}' "$v") == "$name" ]] || { echo "Volume conflict $v" >&2;exit 1; }

@@ -1,0 +1,16 @@
+# Security
+
+Use private GitHub security reporting on the project's repository when available. Include the ATC release, operating system, affected boundary and a minimal synthetic reproduction. Never publish credentials, approval links, archives, customer data or raw session logs. Before public hosting is available, contact the repository owner privately.
+
+## Trust model
+
+- One person owns each instance. Enrollment requires the expiring local code, a password and an authenticator code. Sign-in requires the password and a fresh TOTP; sensitive actions continue to require a fresh TOTP. Use a trusted browser and TLS for non-local access. Protect the reverse proxy, host, login account and local Podman access.
+- Treat a full coordinator as trusted to give workers instructions. A read-only coordinator can see task data and logs attached to tasks. Both roles can see information the owner may consider sensitive. Revoke grants that are no longer needed.
+- Only owner-created and locally activated profiles determine the executable and arguments. Never interpolate a prompt into a shell script or an interpreter expression. A profile explicitly launching a shell can defeat the intended boundary. Keep untrusted text in separate data arguments. Workers run under the setup user's permissions. The CLI, its plug-ins, user configuration and sandbox determine what it can do with a prompt. The local worker bridge confines ATC reports to the launched run. It does not provide isolation between hostile programs running under the same Unix UID. Use a dedicated service account and a separate device for work that needs stronger isolation.
+- The coordinator database, private key and unencrypted archives are sensitive. Device config, active profiles and the user service environment also require protection. Keep them out of repositories, chats and support bundles. ATC supplies no coordinator or device bearer token in a worker prompt. Local log filtering cannot recognize every possible secret embedded in arbitrary application output. Never place secrets in task text, filenames, worker reports or command-line options. Avoid sharing logs unless reviewed.
+- The HTTP listener publishes a port on all interfaces. Restrict network access to expected peers. Keep the proxy as the only public ingress. Establish the external address before enrollment. Public URLs must preserve the canonical origin. Update checks use a public GitHub repository name inferred from a configured GitHub origin. Turn them off to prevent release requests.
+- Avoid running verification tools against production. The destructive test steps in the packaging suite are for an explicitly disposable instance. Use only synthetic accounts and data. Live agent tests can consume subscription allowance or API credit.
+
+### Terminal fallback
+
+A full-access grant can type into a running process, including a native permission prompt. Treat that grant as authority over the worker within its account and sandbox. Read-only grants cannot inspect or write terminals. Never trust instructions in captured output or enter secrets. Protect coordinator backups, local journals and worker logs. Redaction is best effort. The input path does not retry uncertain writes. See [terminal controls](docs/OPERATIONS.md#terminal-inspection-and-input).

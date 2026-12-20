@@ -61,14 +61,14 @@ func hello() Message {
 	read("profiles.json", &active)
 	versions := map[string]string{}
 	for id, p := range active {
-		if _, e := exec.LookPath(p.Executable); e == nil {
+		if _, e := exec.LookPath(executableFor(p.Executable)); e == nil {
 			versions[id] = p.Version
 		}
 	}
-	return msg("hello", Message{}, Map{"version": version, "active": versions, "available": available(), "harness_capabilities": Map{"codex_cli_options": codexCLIAvailable, "claude_stream": claudeProtocolAvailable, "home_relative_mkdir": true, "terminal": true}})
+	return msg("hello", Message{}, Map{"harness_runs": harnessRunIDs(), "version": version, "active": versions, "agent_preferences": agentPreferences(home, active), "available": available(), "harness_auth": authSummary(), "harness_capabilities": Map{"wap": true, "idle_profile_reload": true, "codex_service_tier": codexTierAvailable, "codex_cli_options": codexCLIAvailable, "claude_stream": claudeProtocolAvailable, "home_relative_mkdir": true, "terminal": true, "tool_access": true}})
 }
 
-var codexCLIAvailable, claudeProtocolAvailable bool
+var codexCLIAvailable, codexTierAvailable, claudeProtocolAvailable bool
 
 func recoverRuns() {
 	for _, r := range state.Running {
@@ -76,7 +76,18 @@ func recoverRuns() {
 	}
 }
 func serve() {
+	go refreshHarnessAuth()
 	codexCLIAvailable = installedCodexOptions()
+	if codexCLIAvailable {
+		features, err := exec.Command("codex", "features", "list").Output()
+		for _, line := range strings.Split(string(features), "\n") {
+			fields := strings.Fields(line)
+			if err == nil && len(fields) > 1 && fields[0] == "fast_mode" && fields[len(fields)-1] == "true" {
+				codexTierAvailable = true
+				break
+			}
+		}
+	}
 	claudeProtocolAvailable = installedClaudeOptions()
 	state = Journal{Seen: map[string]bool{}, Running: map[string]Message{}}
 	read("journal.json", &state)
@@ -216,6 +227,35 @@ func connect() error {
 					persist()
 				}
 				mu.Unlock()
+				continue
+			}
+			if m.Type == "idle_profile_reload" || m.Type == "wap_install" {
+				active := map[string]Profile{}
+				read("profiles.json", &active)
+				mu.Lock()
+				var id string
+				var p Profile
+				var ok bool
+				if m.Type == "wap_install" {
+					id, p, ok = installWap(m.Payload, len(state.Running) == 0)
+				} else {
+					id, p, ok = reloadProfile(m.Payload, active, len(state.Running) == 0)
+				}
+				if ok {
+					active[p.ID] = p
+					store("profiles.json", active)
+				}
+				mu.Unlock()
+				if ok {
+					if e := write(hello()); e != nil {
+						return e
+					}
+					lastProfiles = profileStamp()
+				} else {
+					if e := write(msg("idle_profile_reload_rejected", m, Map{"id": id})); e != nil {
+						return e
+					}
+				}
 				continue
 			}
 			if m.Type == "ping" {

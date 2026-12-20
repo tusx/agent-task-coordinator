@@ -25,6 +25,7 @@ if [[ $part != containers ]];then
 fi
 if [[ $part != device ]];then
  build_image
+ "$root/scripts/setup-tools.sh"
  systemctl --user stop "$pod.service"
  podman rename "$pod-api" "$pod-previous"
  # A stopped container in the same pod must not be started with the replacement.

@@ -21,11 +21,12 @@ import (
 	"unsafe"
 )
 
-const version = "1.0.0"
+const version = "1.2.0"
 
 type Map = map[string]any
 type Config struct{ URL, Key, ID string }
 type Profile struct {
+	Trusted                                           map[string]string `json:"trusted_agents"`
 	ID, Version, Name, Executable, Adapter, Interrupt string
 	Args, Resume, Env, Models                         []string
 	Bridge                                            bool
@@ -94,7 +95,11 @@ func post(route string, data, result any) error {
 	if config.Key != "" {
 		r.Header.Set("Authorization", "Bearer "+config.Key)
 	}
-	c := http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	timeout := 15 * time.Second
+	if route == "tool-request" {
+		timeout = 30 * time.Second
+	}
+	c := http.Client{Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	res, e := c.Do(r)
 	if e != nil {
 		return e
@@ -112,8 +117,8 @@ func mustPost(route string, data, result any) {
 }
 func available() []string {
 	a := []string{}
-	for _, n := range []string{"claude", "codex"} {
-		if _, e := exec.LookPath(n); e == nil {
+	for _, n := range []string{"claude", "codex", "agy", "hermes", "opencode", "gemini"} {
+		if _, e := exec.LookPath(executableFor(n)); e == nil {
 			a = append(a, n)
 		}
 	}

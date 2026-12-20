@@ -11,6 +11,7 @@ type harnessOptions struct {
 	Permission string            `json:"permission_mode"`
 	Approval   string            `json:"approval_policy"`
 	Model      string            `json:"model"`
+	Tier       string            `json:"service_tier"`
 	Effort     string            `json:"reasoning_effort"`
 	Network    bool              `json:"network_access"`
 	Search     string            `json:"web_search"`
@@ -64,6 +65,9 @@ func installedClaudeOptions() bool {
 }
 func workerOptionFlags(p Profile, q launch) ([]string, error) {
 	o := q.Options
+	if o.Tier != "" && (p.Adapter != "codex" || !contains([]string{"standard", "fast"}, o.Tier)) {
+		return nil, errors.New("unsupported service tier")
+	}
 	switch p.Adapter {
 	case "codex":
 		mode := map[string]string{"read_only": "read-only", "workspace_write": "workspace-write", "full_access": "danger-full-access"}[o.Permission]
@@ -76,6 +80,9 @@ func workerOptionFlags(p Profile, q launch) ([]string, error) {
 		args := []string{"--sandbox", mode, "--ask-for-approval", approval, "-c", "web_search=" + strconv.Quote(o.Search)}
 		if o.Permission == "workspace_write" {
 			args = append(args, "-c", "sandbox_workspace_write.network_access="+strconv.FormatBool(o.Network))
+		}
+		if o.Tier != "" {
+			args = append(args, "-c", "service_tier="+strconv.Quote(o.Tier))
 		}
 		if o.Effort != "" {
 			if !contains([]string{"low", "medium", "high", "xhigh"}, o.Effort) {
@@ -113,4 +120,14 @@ func workerOptionFlags(p Profile, q launch) ([]string, error) {
 		return nil, nil
 	}
 	return nil, errors.New("unsupported harness configuration")
+}
+
+func optionUnavailable(raw string) bool {
+	text := strings.ToLower(raw)
+	for _, marker := range []string{"model_not_found", "unsupported_model", "model is not supported", "unsupported model", "unsupported service tier", "unsupported reasoning effort", "invalid service tier", "invalid reasoning effort", "model unavailable"} {
+		if strings.Contains(text, marker) {
+			return true
+		}
+	}
+	return false
 }

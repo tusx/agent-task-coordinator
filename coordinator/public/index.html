@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ATC · Agents Task Coordinator</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="/"
+        ><svg viewBox="0 0 40 40" width="36" height="36" aria-hidden="true">
+          <rect width="40" height="40" rx="10" />
+          <path
+            d="M9 28L20 10L31 28M15 23H25"
+            fill="none"
+            stroke="#fff"
+            stroke-width="3.5"
+            stroke-linejoin="round"
+          />
+        </svg>
+        ATC</a
+      ><span>Agents Task Coordinator</span>
+      <div id="session"></div>
+    </header>
+    <div role="status" id="status"></div>
+    <main id="app">Connecting…</main>
+    <dialog id="dialog">
+      <button id="close" aria-label="Close">×</button>
+      <div id="body"></div>
+      <p role="alert" id="alert"></p>
+    </dialog>
+  </body>
+</html>

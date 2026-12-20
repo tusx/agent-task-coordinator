@@ -1,26 +1,35 @@
 # Agent Task Coordinator (ATC)
 
-ATC coordinates work between an owner, AI coordinators, and paired worker devices. It tracks task assignments, questions, blockers, and completion evidence. The coordinator manages the workflow; the worker runs the selected harness in its assigned environment. Project files stay on the worker.
+ATC coordinates work between an owner, AI coordinators and Linux worker devices. The dashboard shows who created each task, who coordinates it, what the worker has done and which decisions need attention.
 
-## What this repository contains
+## Install v1.2.0
 
-This public checkout contains the Linux worker source and setup scripts. It does **not** contain the server source, a running instance, or its private data. There is no stable server-and-worker GitHub release yet. To run a worker against an existing ATC server, use a reviewed worker revision from this repository. To self-host the coordinator, obtain a trusted complete coordinator checkout or a release that explicitly includes it.
+Use a normal Linux account with a systemd user session. Read the [prerequisites and network setup](docs/OPERATIONS.md) and [security model](SECURITY.md) first. Set up a trusted HTTPS origin before enrollment for remote access. The coordinator publishes HTTP on port 8787 by default. Restrict access before starting it.
 
-## Set up a Linux worker
-
-Before starting, use a normal account on the worker device and check that Git, Go and the intended harness are installed. Have the ATC coordinator URL and its owner available to approve pairing. The steps below select only the worker, not a new coordinator.
-
-```sh
-git clone https://github.com/tusx/agent-task-coordinator.git
+```bash
+git clone --branch v1.2.0 https://github.com/tusx/agent-task-coordinator.git
 cd agent-task-coordinator
-./scripts/setup.sh device
 ```
 
-On the server dashboard, open **Devices → Pair device**. Follow the terminal prompts and use the coordinator URL and pairing code. Approve the matching device, then activate the intended profile. Check **Devices** for an online worker and the confirmed profile version before assigning work. Never paste pairing codes, authenticator codes or credentials into chat or issues.
+Choose one command for each host.
 
-## Documentation
+| Role | Command | Requirements |
+| --- | --- | --- |
+| Coordinator, web UI and tool services | `./scripts/setup.sh main` | Rootless Podman, Node 22.23.4 or newer, npm, Xvfb and [browser dependencies](docs/TOOLS.md) |
+| Worker for an existing coordinator | `./scripts/setup.sh device` | Go 1.27.5 or newer and a supported harness |
+| Both on one host | `./scripts/setup.sh both` | Both sets of prerequisites |
 
-- [ATC operator guide](docs/ATC-Guide.md): installation, device and profile activation, updates, role permissions, tasks, blockers and review.
-- [ATC MCP reference](docs/MCP-Reference.md): the current ATC tool reference. Tools may differ on older installations; check the connected instance and your grant.
-- [GitHub releases](https://github.com/tusx/agent-task-coordinator/releases): check for reviewed releases. Do not mistake a source checkout or documentation update for a stable release.
+1. Enroll the owner using the local setup code, a password and an authenticator. Run `./scripts/finish-setup.sh` on the coordinator host if setup was interrupted.
+2. Open **Devices → Pair device**. Enter the URL and pairing code at the worker prompt. Approve only the matching device.
+3. Open **Devices → Worker Agent Profiles**. Confirm the intended profile and check its loaded version. Keep credentials and codes out of tasks, chat and issues.
+4. Connect a coordinator through **Coordinators** using the displayed MCP endpoint and OAuth. Choose a default in **Settings** or select it when creating a task.
+
+## Operations
+
+- [Installation, backups and updates](docs/OPERATIONS.md)
+- [Worker profiles, tools and permissions](docs/TOOLS.md)
+- [MCP reference](docs/MCP-Reference.md)
+- [Releases](https://github.com/tusx/agent-task-coordinator/releases) and [change log](CHANGELOG.md)
 - [License](LICENSE)
+
+Back up the coordinator before an upgrade. Stop or finish active work and install matching coordinator and device versions. Keep untrusted workers separate from sensitive services.

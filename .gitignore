@@ -1,0 +1,10 @@
+/.handover/
+/.aws/
+/.codex/
+/.agents/
+
+node_modules
+/dist/
+/device/atc-device
+
+/coordinator/node_modules
