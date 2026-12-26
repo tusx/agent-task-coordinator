@@ -11,6 +11,10 @@ on:
       tag:
         description: "For publication only, enter the matching owner-created vX.Y.Z tag at main"
         type: string
+      summary:
+        description: "Optional release highlights, user impact and migration guidance for the editable draft"
+        type: string
+        required: false
       kind:
         description: "Version change since the preceding stable tag"
         type: choice
@@ -24,6 +28,7 @@ jobs:
     timeout-minutes: 30
     outputs:
       version: ${{ steps.release.outputs.version }}
+      previous: ${{ steps.release.outputs.previous }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -44,7 +49,8 @@ jobs:
           TAG: ${{ inputs.tag }}
           KIND: ${{ inputs.kind }}
         run: |
-          python3 packaging/version.py "$TAG" "$KIND"
+          previous=$(python3 packaging/version.py "$TAG" "$KIND")
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
           echo "version=$(cat VERSION)" >> "$GITHUB_OUTPUT"
       - name: Prepare isolated build tools
         run: |
@@ -83,7 +89,10 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
-          sparse-checkout: packaging
+          fetch-depth: 0
+          sparse-checkout: |
+            packaging
+            .github
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: atc-${{ github.run_id }}-${{ github.run_attempt }}
@@ -93,4 +102,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.validate.outputs.version }}
+          PREVIOUS_TAG: ${{ needs.validate.outputs.previous }}
+          RELEASE_SUMMARY: ${{ inputs.summary }}
         run: bash packaging/publish.sh "$RUNNER_TEMP/validated"
