@@ -14,19 +14,7 @@ GROUPS = (
     {"integrations/vault/requirements.txt"},
     {"device/go.mod", "device/go.sum"},
 )
-RULE = """query {
-  repository(owner:"tusx", name:"agent-task-coordinator") {
-    autoMergeAllowed
-    ref(qualifiedName:"refs/heads/main") {
-      target { oid }
-      branchProtectionRule {
-        requiresStatusChecks requiresStrictStatusChecks isAdminEnforced
-        requiresCodeOwnerReviews dismissesStaleReviews
-        requiredStatusChecks { context app { slug } }
-      }
-    }
-  }
-}"""
+ACTIONS_APP_ID = 15368
 
 
 def api(path, *args):
@@ -36,6 +24,22 @@ def api(path, *args):
 def require(ok):
     if not ok:
         raise ValueError("No automatic merge. Review manually.")
+
+
+def check_protection(repository, branch, rules, expected_base):
+    # The Actions token may not see the admin-only repository setting.
+    # The workflow still requires the explicit opt-in variable in main().
+    require(repository["full_name"] == REPO and repository.get("allow_auto_merge", True) is True)
+    require(branch["name"] == "main" and branch["protected"] is True)
+    require(branch["commit"]["sha"] == expected_base)
+    require(isinstance(rules, list))
+    reviews = [r["parameters"] for r in rules if r["type"] == "pull_request"]
+    checks = [r["parameters"] for r in rules if r["type"] == "required_status_checks"]
+    require(any(p.get("require_code_owner_review") is True and
+                p.get("dismiss_stale_reviews_on_push") is True for p in reviews))
+    require(any(p.get("strict_required_status_checks_policy") is True and
+                any(c.get("context") == CHECK and c.get("integration_id") == ACTIONS_APP_ID
+                    for c in p.get("required_status_checks", [])) for p in checks))
 
 
 def eligible(run, pr, files, commits, protection, jobs, now):
@@ -54,14 +58,8 @@ def eligible(run, pr, files, commits, protection, jobs, now):
     require(0 < len(files) == pr["changed_files"] <= 2)
     require(all(f["status"] == "modified" and "previous_filename" not in f for f in files))
     require(any({f["filename"] for f in files} <= group for group in GROUPS))
-    ref = protection["ref"]
-    require(protection["autoMergeAllowed"] and ref["target"]["oid"] == pr["base"]["sha"])
-    rule = ref["branchProtectionRule"]
-    require(rule and rule["requiresStatusChecks"] and rule["requiresStrictStatusChecks"]
-            and rule["isAdminEnforced"] and rule["requiresCodeOwnerReviews"]
-            and rule["dismissesStaleReviews"])
-    require(any(c["context"] == CHECK and (c["app"] or {}).get("slug") == "github-actions"
-                for c in rule["requiredStatusChecks"]))
+    check_protection(**protection)
+    require(pr["base"]["sha"] == protection["expected_base"])
     checks = [j for j in jobs if j["name"] == CHECK]
     require(len(checks) == 1)
     check = checks[0]
@@ -95,9 +93,8 @@ def main():
         return
     commits = api(pr_path + "/commits?per_page=100")
     jobs = api(path + "/jobs?filter=latest")["jobs"]
-    protection = api("graphql", "-f", "query=" + RULE)["data"]["repository"]
-    require(protection["ref"]["target"]["oid"] == os.environ["GITHUB_SHA"])
-    require(api(root + "/branches/main")["protected"] is True)
+    protection = dict(repository=api(root), rules=api(root + "/rules/branches/main"),
+                      branch=api(root + "/branches/main"), expected_base=os.environ["GITHUB_SHA"])
     eligible(run, api(pr_path), files, commits, protection, jobs, datetime.now(timezone.utc))
     # Normal GitHub checks still apply. A moved head is rejected by the merge API.
     result = api(pr_path + "/merge", "--method", "PUT", "-f", "merge_method=squash",

@@ -1,0 +1,23 @@
+# GitHub Generate release notes assigns a PR to the first matching category.
+changelog:
+  categories:
+    - title: Breaking changes and migrations
+      labels: [breaking, breaking-change, migration]
+    - title: Security and permissions
+      labels: [security, auth, permissions]
+    - title: Fixes
+      labels: [bug, fix, hotfix]
+    - title: Worker and TUI profiles
+      labels: [device, worker, profiles, tui]
+    - title: Coordinator and dashboard
+      labels: [coordinator, dashboard, ui, mcp]
+    - title: Packaging and installation
+      labels: [packaging, installation, release]
+    - title: Dependencies
+      labels: [dependencies]
+    - title: Features and improvements
+      labels: [feature, enhancement, performance]
+    - title: Documentation
+      labels: [documentation, docs]
+    - title: Other changes
+      labels: ["*"]

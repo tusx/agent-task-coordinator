@@ -25,7 +25,8 @@ def check(tag, kind):
     if tag != next_tag(base, kind) or tag == "v1.2.0":
         raise ValueError("Unexpected release step from " + base)
     subprocess.run(["git", "merge-base", "--is-ancestor", "refs/tags/" + base, "HEAD"], check=True)
+    return base
 
 
 if __name__ == "__main__":
-    check(*sys.argv[1:])
+    print(check(*sys.argv[1:]))
