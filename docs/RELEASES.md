@@ -72,12 +72,45 @@ Keep the single-use code local. Set up your trusted HTTPS origin before enrollin
 
 - Weekly Dependabot PRs cover the two pinned base images, npm locks, Go modules, vault Python dependencies and Actions. Review upstream majors and CLI compatibility manually. To pause version PRs set the relevant open-pull-requests-limit to zero through a reviewed change. Security updates have separate repository controls.
 - Require **ATC package checks** from GitHub Actions under **ATC package validation** for main. Require branches to be current, apply rules to admins, require code-owner reviews and dismiss stale approvals. CODEOWNERS covers workflows, installation, release tooling, unit files, image recipes and tests. Keep owner review for these files.
-- Optional automatic dependency merging defaults off. The owner must enable repository auto-merge and squash merging, then set the Actions variable ATC_DEPENDENCY_AUTOMERGE to true. Only a same-repository, verified Dependabot PR modifying existing manifests in a single allowed group qualifies. A separate workflow reads metadata from trusted main. It checks classic branch protection, selected head, clean mergeability and a successful check completed within 30 minutes. It requests a normal squash merge with that exact SHA, without approval or bypass. Any missing permission, ruleset without a readable classic rule, outstanding required review or stale check leaves the PR for a human. Disable the variable to suspend automatic merges. A merge never publishes a package or updates an installed host.
+- Optional automatic dependency merging defaults off. Configure repository auto-merge and squash merging, then set the Actions variable ATC_DEPENDENCY_AUTOMERGE to true. Only a same-repository, verified Dependabot PR modifying existing manifests in a single allowed group qualifies. A separate workflow reads metadata from trusted main. It requires protected main at the trusted workflow revision and [active branch rules](https://docs.github.com/en/rest/repos/rules#get-rules-for-a-branch) covering code-owner review, stale approval dismissal and strict checks with ATC package checks from GitHub Actions (integration 15368). Keep bypass actors empty. Classic protection alone cannot satisfy this rules check. It verifies the selected head, clean mergeability and a successful check completed within 30 minutes. It requests a normal squash merge with that exact SHA, without approval or bypass. An explicit false repository auto-merge setting blocks the request. When GitHub hides that field from Actions, the opt-in variable and server-enforced protections govern the normal merge. Missing rules, a failed API request, an outstanding required review or a stale check leave the PR for a human. Disable the variable to suspend automatic merges. A merge never publishes a package or updates an installed host.
 - For local validation use a fresh checkout with the Go version from device/go.mod, Node 22.23.4 or later in the 22 line, npm, Python 3, Bash, util-linux, rootless Podman and Skopeo. Run the commands below. The output directory must be new. CI also checks shell scripts with ShellCheck. Tests use disposable data and isolated containers.
 
 ~~~bash
 bash packaging/build.sh "$(mktemp -d)/out"
 ~~~
+
+## Editing release notes
+
+[The Markdown template](../.github/RELEASE_TEMPLATE.md) is the shared layout for the owner workflow and manual releases. Edit its headings, wording and order in a reviewed PR. Keep every field in double braces. The workflow checks for missing or unknown fields before uploading either image. [GitHub’s category rules](../.github/release.yml) group PRs by label, with a final group for unmatched changes. Use the labels already listed there when reviewing PRs.
+
+### Workflow draft
+
+In **Actions → ATC package validation → Run workflow**, choose **main**. Leave publication unchecked for build artifacts alone. Only use the publication option when both image pushes are approved. Follow the version and tag checks in [Manual release](#manual-release).
+
+The optional **summary** input accepts Markdown about the problem addressed, who should upgrade, and any compatibility impact. When empty, the generator looks for an exact `## X.Y.Z` or `## vX.Y.Z` heading in CHANGELOG.md, then falls back to recent commit titles. It adds change counts and affected areas. Review the highlights before publishing, especially if the fallback was used.
+
+The workflow verifies the preceding stable tag from the version check against a published, non-prerelease GitHub release. It requests [categorized PR notes](https://docs.github.com/en/repositories/releasing-projects-on-github/automatically-generated-release-notes) for those two tags. It also lists up to 25 first-parent non-merge commits, omitting conventional squash subjects when the corresponding PR link is already present. Check the full comparison for rebases, unusual merge styles and longer histories. If the prior release, generation or layout check fails, fix the cause before trying again. The registry pushes still precede draft creation.
+
+Open **Releases**, edit the draft and check the source, test run, package digests, download names and worker command. Add any manual test results, limitations, breaking changes or migrations. The owner decides when to publish.
+
+### Manual GitHub draft
+
+1. Open **Releases → Draft a new release**. Select the reviewed tag and explicitly choose the preceding published stable version under **Previous tag**.
+2. Choose **Generate release notes**. Copy the generated categories before replacing the description with the raw Markdown from the template. GitHub uses release.yml for grouping. The Markdown layout must be pasted manually in this flow.
+3. Replace `{{changes}}` with the generated categories. Fill in the summary and compare both tags to identify direct commits for `{{direct}}`. Confirm the tag, numeric version without the v, previous tag, repository URL and full source SHA.
+4. Record the checks actually run, their links and known gaps. Copy the verified registry digests including `sha256:` and the two file hashes without that prefix. Attach the matching worker, installer and SHA256SUMS. Omit unavailable packages, instructions and claims for source-only releases.
+5. Preview the Markdown. Remove unused placeholders and editorial comments. Save a draft for review. If the workflow already made a draft, edit that draft instead of creating a second release.
+
+## Managing automatic dependency merges
+
+These controls apply only to **ATC dependency merge**. Keep **ATC package validation** enabled so the required check remains available. Dependabot suggestions are configured separately.
+
+- **Pause new merges.** Under **Settings → Secrets and variables → Actions → Variables**, set `ATC_DEPENDENCY_AUTOMERGE` to `false` or delete that variable. Also check queued and running jobs.
+- **Disable the workflow.** Open **Actions → ATC dependency merge**, then **… → Disable workflow**. This keeps the YAML for later use. [GitHub workflow controls](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)
+- **Cancel a run.** Open each queued or running entry and choose **Cancel workflow**. Check the PR afterward. Cancellation cannot reverse a merge GitHub already accepted. [Cancel a workflow run](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/cancel-a-workflow-run)
+- **Re-enable.** Verify the branch protections in [Owner controls](#owner-controls), open the disabled workflow and choose **Enable workflow**. Set the variable to `true` only when ready. Require fresh checks on the current PR head.
+- **Delete a run record.** From the runs list choose **… → Delete workflow run** for an eligible completed entry. Preserve any needed evidence first. This removes run history and leaves the automation in place. [Delete a workflow run](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/delete-a-workflow-run)
+- **Remove the automation permanently.** Pause, cancel and disable first. Remove only `.github/workflows/dependency-merge.yml` through an owner-reviewed PR to main and remove the opt-in variable. To restore it later, revert that removal through review and recheck the controls above.
 
 ## Manual release
 
