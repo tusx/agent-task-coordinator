@@ -1,1 +1,1 @@
-{"name":"atc-browser","private":true,"type":"module","dependencies":{"@askjo/camofox-browser":"1.18.1","@askjo/camofox-browser-mcp":"1.18.1","@modelcontextprotocol/sdk":"1.32.2","playwright-core":"1.64.1"}}
+{"name":"atc-browser","private":true,"type":"module","dependencies":{"@askjo/camofox-browser":"1.18.1","@askjo/camofox-browser-mcp":"1.18.1","@modelcontextprotocol/sdk":"1.32.3","playwright-core":"1.64.1"}}
