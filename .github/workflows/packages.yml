@@ -8,6 +8,10 @@ on:
         description: "Publish both GHCR images and prepare a draft release"
         type: boolean
         default: false
+      finalize_latest:
+        description: "Also publish this new full release and mark it Latest after public verification"
+        type: boolean
+        default: false
       tag:
         description: "For publication only, enter the matching owner-created vX.Y.Z tag at main"
         type: string
@@ -42,6 +46,11 @@ jobs:
         with:
           node-version: '22'
           package-manager-cache: false
+      - name: Require explicit publication for automatic finalization
+        if: github.event_name == 'workflow_dispatch' && inputs.finalize_latest && !inputs.publish
+        run: |
+          echo "Select publish as well to authorize a full release." >&2
+          exit 1
       - name: Check publication request
         id: release
         if: github.event_name == 'workflow_dispatch' && inputs.publish
@@ -98,9 +107,11 @@ jobs:
           name: atc-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/validated
       - run: sudo apt-get update && sudo apt-get install -y skopeo
-      - name: Publish the validated archives and stage release notes for owner review
+      - name: Publish checked images, create draft and optionally verify Latest
         env:
           GH_TOKEN: ${{ github.token }}
+          PUBLISH_REQUESTED: ${{ inputs.publish }}
+          FINALIZE_LATEST: ${{ inputs.finalize_latest }}
           VERSION: ${{ needs.validate.outputs.version }}
           PREVIOUS_TAG: ${{ needs.validate.outputs.previous }}
           RELEASE_SUMMARY: ${{ inputs.summary }}

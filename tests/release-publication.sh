@@ -7,6 +7,7 @@ export fixture
 mkdir "$fixture/tools" "$fixture/out"
 export GITHUB_ACTOR=tusx GITHUB_TRIGGERING_ACTOR=tusx GITHUB_EVENT_NAME=workflow_dispatch
 export GITHUB_REPOSITORY=tusx/agent-task-coordinator GITHUB_REF=refs/heads/main GITHUB_RUN_ID=123
+unset FINALIZE_LATEST PUBLISH_REQUESTED
 export VERSION=1.2.1 GH_TOKEN=synthetic PATH="$fixture/tools:/usr/bin:/bin"
 cat > "$fixture/tools/gh" <<'MOCK'
 #!/bin/bash
@@ -84,6 +85,7 @@ PREVIOUS_TAG=$(python3 packaging/version.py v1.2.1 hotfix)
 export GITHUB_SHA PREVIOUS_TAG
 [[ $PREVIOUS_TAG == v1.2.0 ]]
 publish() { bash packaging/publish.sh "$fixture/out" >/dev/null; }
+if FINALIZE_LATEST=true PUBLISH_REQUESTED=false publish; then exit 1; fi
 if GITHUB_ACTOR=other publish || VERSION=1.2.0 publish; then exit 1; fi
 echo corrupt > "$fixture/out/vault.tar"
 if publish 2>/dev/null; then exit 1; fi

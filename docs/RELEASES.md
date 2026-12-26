@@ -85,7 +85,7 @@ bash packaging/build.sh "$(mktemp -d)/out"
 
 ### Workflow draft
 
-In **Actions → ATC package validation → Run workflow**, choose **main**. Leave publication unchecked for build artifacts alone. Only use the publication option when both image pushes are approved. Follow the version and tag checks in [Manual release](#manual-release).
+In **Actions → ATC package validation → Run workflow**, choose **main**. Leave publication unchecked for build artifacts alone. Only use the publication option when both image pushes are approved. Leave finalize_latest off for an editable draft. Follow the version and tag checks in [Manual release](#manual-release).
 
 The optional **summary** input accepts Markdown about the problem addressed, who should upgrade, and any compatibility impact. When empty, the generator looks for an exact `## X.Y.Z` or `## vX.Y.Z` heading in CHANGELOG.md, then falls back to recent commit titles. It adds change counts and affected areas. Review the highlights before publishing, especially if the fallback was used.
 
@@ -112,11 +112,41 @@ These controls apply only to **ATC dependency merge**. Keep **ATC package valida
 - **Delete a run record.** From the runs list choose **… → Delete workflow run** for an eligible completed entry. Preserve any needed evidence first. This removes run history and leaves the automation in place. [Delete a workflow run](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/delete-a-workflow-run)
 - **Remove the automation permanently.** Pause, cancel and disable first. Remove only `.github/workflows/dependency-merge.yml` through an owner-reviewed PR to main and remove the opt-in variable. To restore it later, revert that removal through review and recheck the controls above.
 
+## Optional automatic Latest release
+
+Use **Actions → ATC package validation → Run workflow** on the reviewed **main** commit. Follow the tag and version steps under [Manual release](#manual-release). The owner must start the run and any rerun. Both publishing options default to off.
+
+| Publish images (`publish`) | Finalize (`finalize_latest`) | Result |
+| --- | --- | --- |
+| Off | Off | Build and validate only |
+| On | Off | Push both versioned images and create an editable GitHub draft |
+| On | On | Push images, create a fresh draft, then publish and verify a full Latest release |
+| Off | On | Reject the request before publication |
+
+Only select both options after approving the release text and artifacts for public distribution. Supply final highlights in the summary field or matching changelog entry. There is no editing pause in automatic mode. Ordinary dependency PRs, merges and tag pushes cannot start publication. Existing drafts, prereleases and previews are never selected for promotion.
+
+### What the check verifies
+
+1. The existing package checks and version rules must pass. The same serialized publication job uses its existing workflow token. Both GHCR images must allow anonymous pulls by digest, and both version tags must match the verified manifests. Package visibility never changes automatically.
+2. The new draft must match this run, release tag, description, three asset sizes and SHA-256 digests. The main tip and tag must still identify the tested commit. GitHub Latest and all other published full versions must be older by numeric version. An unrecognized full version blocks automatic promotion.
+3. The workflow publishes that exact draft as a full release with Latest disabled. GitHub draft downloads are private. It downloads the worker, installer and SHA256SUMS anonymously over HTTPS and compares all three with the checked artifacts.
+4. It checks the main tip, tag, release identity, assets and version ordering again, then requests Latest for that release ID. Both authenticated and public [Latest](https://api.github.com/repos/tusx/agent-task-coordinator/releases/latest) responses must identify that tag and ID as a published full release. The repository sidebar can take time to refresh. This setting applies to GitHub Releases only. GHCR keeps version tags and digests.
+
+### Recovery
+
+Keep manual releases and tag edits outside the automatic run. The GitHub API handles publication and [Latest selection](https://docs.github.com/en/rest/releases/releases#update-a-release) as separate writes. The checks narrow the race window but cannot lock concurrent owner edits.
+
+- If the anonymous image check fails, inspect the draft and GHCR access. The images may already have been pushed.
+- If file verification fails after publication, the full release may be public without Latest. Check the existing files, registry references, digests and previous Latest. Do not retry publication over existing tags.
+- If a write times out or the final read-back fails, inspect the public Latest endpoint and Releases page first. The change may already have succeeded. The workflow does not automatically undo a newer selection, delete files or retry writes.
+- For manual recovery, verify the same files and image digests independently, compare against every newer full release, then edit the intended release and select **Set as latest release** only if it is still the newest eligible version. Verify the public endpoint afterward. For bad artifacts, preserve the evidence and ship a corrected version.
+
+
 ## Manual release
 
 Run **ATC package validation** manually with publication unchecked for build artifacts only. PRs never publish. The release job accepts only the repository owner running the reviewed main revision. Do not grant credentials or write permissions to PR builds.
 
 1. Select the release step from the highest previous stable tag. ATC's own changes increment the major number, upstream updates increment the middle number and hotfixes or security repairs increment the patch. From v1.2.0 those yield v2.0.0, v1.3.0 and v1.2.1 respectively.
 2. Review VERSION, coordinator/core.ts application version, coordinator/package.json and lock, device/main.go and change log together. Leave dataVersion alone unless a separate migration is approved. Merge through the normal owner process and create the matching immutable vX.Y.Z tag at main.
-3. Only when ready to publish images, dispatch on main with publication enabled, the exact tag and step. The workflow checks tag ancestry and version, builds once, runs tests and verifies the worker and archives. It checks both destination tags before pushing versioned GHCR images. There is no floating latest tag. Allow packages write and contents write only for the owner publication job.
-4. Verify both registry digests, download and verify the draft files and inspect the generated install command before publishing the GitHub release yourself. GHCR access and visibility are owner-managed. The image pushes precede draft creation and are not atomic. If one succeeds and the next fails, preserve the successful digest, investigate and use a fresh version. Never overwrite an existing package. The README stays pinned to the reviewed baseline until explicitly updated.
+3. Only when ready to publish images, dispatch on main with publication enabled and automatic finalization off, the exact tag and step. The workflow checks tag ancestry and version, builds once, runs tests and verifies the worker and archives. It checks both destination tags before pushing versioned GHCR images. There is no floating latest tag. Allow packages write and contents write only for the owner publication job.
+4. Verify both registry digests, download and verify the draft files and inspect the generated install command before publishing the GitHub release yourself. For a new highest full version, select **Set as latest release** and verify the public Latest endpoint. GHCR access and visibility are owner-managed. The image pushes precede draft creation and are not atomic. If one succeeds and the next fails, preserve the successful digest, investigate and use a fresh version. Never overwrite an existing package. The README stays pinned to the reviewed baseline until explicitly updated.
