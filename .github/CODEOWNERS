@@ -1,0 +1,13 @@
+/.github/                         @tusx
+/scripts/                         @tusx
+/packaging/                       @tusx
+/tests/                           @tusx
+**/Containerfile                  @tusx
+**/Dockerfile                     @tusx
+**/.dockerignore                  @tusx
+**/.containerignore               @tusx
+*.service                         @tusx
+*.timer                           @tusx
+/VERSION                          @tusx
+/README.md                        @tusx
+/docs/RELEASES.md                 @tusx
