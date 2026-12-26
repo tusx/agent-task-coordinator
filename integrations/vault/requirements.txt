@@ -1,0 +1,2 @@
+pykeepass==4.2.0
+pyotp==2.9.0

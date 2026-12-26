@@ -2,7 +2,20 @@
 
 ATC coordinates work between an owner, AI coordinators and Linux worker devices. The dashboard shows who created each task, who coordinates it, what the worker has done and which decisions need attention.
 
-## Install v1.2.0
+## Install the v1.2.0 TUI worker
+
+Use a normal Linux amd64 login with Bash, curl, GNU coreutils, flock, a systemd user session and a supported CLI already on PATH. Check that the coordinator is also v1.2.0. Open **Devices → Pair device**. Copy this single command into a local terminal. It checks the installer and the published binary before execution.
+
+~~~bash
+(set -eu; d=$(mktemp -d); trap 'rm -rf -- "$d"' EXIT; cd "$d"; curl -qfsSL --proto '=https' --proto-redir '=https' https://raw.githubusercontent.com/tusx/agent-task-coordinator/6e486fce63cc403e72a5acfc6977eb20889311a8/scripts/install-runner.sh -o install-runner.sh; echo '6e274eef533476f7c77877b61e4ca9cabb856525a7b7040c1a2809951336d6b1  install-runner.sh' | sha256sum -c -; bash install-runner.sh)
+~~~
+
+Enter the trusted HTTPS coordinator URL and pairing code only at the local prompts. Approve only the matching device and intended profiles. The installer creates a user unit, keeps existing credentials private and refuses unmanaged installs. Running the command again verifies a managed install without restarting it. See [dry run, profile handling, releases and rollback](docs/RELEASES.md).
+
+For a coordinator-only container see [running a reviewed GHCR image](docs/RELEASES.md#coordinator-only). The following source install also supports the separate browser and vault services.
+
+
+## Install v1.2.0 from source
 
 Use a normal Linux account with a systemd user session. Read the [prerequisites and network setup](docs/OPERATIONS.md) and [security model](SECURITY.md) first. Set up a trusted HTTPS origin before enrollment for remote access. The coordinator publishes HTTP on port 8787 by default. Restrict access before starting it.
 

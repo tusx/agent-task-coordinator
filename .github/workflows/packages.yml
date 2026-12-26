@@ -1,0 +1,96 @@
+name: ATC package validation
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish both GHCR images and prepare a draft release"
+        type: boolean
+        default: false
+      tag:
+        description: "For publication only, enter the matching owner-created vX.Y.Z tag at main"
+        type: string
+      kind:
+        description: "Version change since the preceding stable tag"
+        type: choice
+        options: [upstream, hotfix, own]
+permissions:
+  contents: read
+jobs:
+  validate:
+    name: ATC package checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: device/go.mod
+          cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Check publication request
+        id: release
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        env:
+          TAG: ${{ inputs.tag }}
+          KIND: ${{ inputs.kind }}
+        run: |
+          python3 packaging/version.py "$TAG" "$KIND"
+          echo "version=$(cat VERSION)" >> "$GITHUB_OUTPUT"
+      - name: Prepare isolated build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y podman skopeo shellcheck
+          shellcheck scripts/install-runner.sh packaging/*.sh tests/release-*.sh tests/tools-vault.sh
+      - name: Test manifests, Linux runner, installer and both images
+        run: bash packaging/build.sh "$RUNNER_TEMP/atc"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: atc-${{ github.run_id }}-${{ github.run_attempt }}
+          retention-days: 5
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/atc/*.tar
+            ${{ runner.temp }}/atc/atc-device-linux-amd64
+            ${{ runner.temp }}/atc/install-runner.sh
+            ${{ runner.temp }}/atc/SHA256SUMS
+            ${{ runner.temp }}/atc/bundle.sha256
+
+  publish:
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.publish &&
+      github.repository == 'tusx/agent-task-coordinator' && github.ref == 'refs/heads/main' &&
+      github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency: atc-ghcr-publication
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+          sparse-checkout: packaging
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: atc-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/validated
+      - run: sudo apt-get update && sudo apt-get install -y skopeo
+      - name: Publish the validated archives and stage release notes for owner review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: bash packaging/publish.sh "$RUNNER_TEMP/validated"

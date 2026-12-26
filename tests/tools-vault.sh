@@ -2,11 +2,12 @@
 # Runs only against a disposable, network-disabled container and synthetic database.
 set -eu
 tmp=$(mktemp -d)
-name=atc-vault-test-${BASHPID}
+name=atc-vault-test-${tmp##*.}
 mkdir -p "$tmp"/{vault,db}
-trap 'podman stop -t 2 "$name" >/dev/null || true; rm -rf -- "$tmp"' EXIT
-podman run -d --rm --network none --name "$name" --read-only --cap-drop=all --userns keep-id --user "$(id -u):$(id -g)" -v "$tmp/vault:/run/atc-tools" -v "$tmp/db:/vault" "localhost/atc-vault:$(cat VERSION)"
-for n in {1..30};do if [[ -S $tmp/vault/vault.sock ]];then break;fi;sleep .2;done
+trap 'rm -rf -- "$tmp"' EXIT
+cid=$(podman run -d --rm --pull=never --network none --name "$name" --read-only --cap-drop=all --userns keep-id --user "$(id -u):$(id -g)" -v "$tmp/vault:/run/atc-tools" -v "$tmp/db:/vault" "${ATC_VAULT_IMAGE:-localhost/atc-vault:$(cat VERSION)}")
+trap 'podman stop -t 2 "$cid" >/dev/null || true; rm -rf -- "$tmp"' EXIT
+for _ in {1..30};do if [[ -S $tmp/vault/vault.sock ]];then break;fi;sleep .2;done
 export ATC_TOOLS_RUN="$tmp" ATC_DATA="$tmp/data" ATC_BACKUPS="$tmp/backups"
 
 node --experimental-strip-types --input-type=module - <<'JS'
