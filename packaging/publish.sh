@@ -5,6 +5,11 @@ umask 077
    $GITHUB_ACTOR == tusx && $GITHUB_TRIGGERING_ACTOR == tusx &&
    $GITHUB_EVENT_NAME == workflow_dispatch && $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $VERSION != 1.2.0 ]]
 source_dir=$PWD
+case ${FINALIZE_LATEST:-false} in
+    true) [[ ${PUBLISH_REQUESTED:-false} == true ]] ;;
+    false) : ;;
+    *) exit 1 ;;
+esac
 cd "$1"
 sha256sum -c bundle.sha256
 sha256sum -c SHA256SUMS
@@ -39,5 +44,12 @@ for name in "${images[@]}"; do
     cp "$auth/digest" "$name.digest"
 done
 python3 -I "$source_dir/packaging/release_notes.py" finish "$out"
+if [[ ${FINALIZE_LATEST:-false} == true ]]; then
+    # Match only the fresh draft from this run, even if a concurrent edit replaces it.
+    printf '\n<!-- atc-publication %s/%s/%s -->\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" >> notes
+fi
 gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "ATC $tag" \
     --notes-file notes atc-device-linux-amd64 install-runner.sh SHA256SUMS
+if [[ ${FINALIZE_LATEST:-false} == true ]]; then
+    python3 -I "$source_dir/packaging/finalize.py"
+fi

@@ -29,6 +29,7 @@ done
 [[ $("$out/atc-device-linux-amd64" version) == "$version" ]]
 bash tests/release-runner.sh
 bash tests/release-publication.sh
+python3 -I tests/release-latest.py
 python3 tests/release-policy.py
 cp scripts/install-runner.sh "$out/"
 grep -Fq "$(sha256sum < scripts/install-runner.sh | cut -d' ' -f1)  install-runner.sh" README.md
